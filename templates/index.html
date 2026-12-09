@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quote Generator with History</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <p class="eyebrow">Flask Backend + SQLite History</p>
+      <h1>Quote Generator with History</h1>
+      <p class="subtitle">Fetches random quotes via the Flask backend and stores unique entries in SQLite.</p>
+    </header>
+
+    <div id="status-banner" class="status-banner" role="status" hidden></div>
+
+    <section class="current-card" aria-label="Current quote">
+      <div class="card-top">
+        <h2>Current Quote</h2>
+        <button type="button" id="new-quote-btn" class="primary-btn">Get Random Quote</button>
+      </div>
+
+      <div id="current-quote-box" class="quote-box">
+        {% if history %}
+          <blockquote id="current-quote-text" class="quote-text">“{{ history[0].text }}”</blockquote>
+          <p id="current-quote-meta" class="quote-meta">— {{ history[0].author }} · Fetched {{ history[0].fetched_at }}</p>
+        {% else %}
+          <p id="current-quote-empty" class="empty-msg">No quotes fetched yet. Click <strong>Get Random Quote</strong> to start.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="history-card" aria-label="Recent quote history">
+      <div class="card-top">
+        <h2>Last 10 Quotes</h2>
+        <span id="history-count" class="count-badge">{{ history|length }} / 10</span>
+      </div>
+
+      <ul id="history-list" class="history-list">
+        {% if history %}
+          {% for item in history %}
+            <li class="history-item">
+              <p class="history-quote">“{{ item.text }}”</p>
+              <div class="history-footer">
+                <span class="history-author">— {{ item.author }}</span>
+                <span class="history-time">{{ item.fetched_at }}</span>
+              </div>
+            </li>
+          {% endfor %}
+        {% else %}
+          <li class="empty-msg">Your quote history will appear here after fetching quotes.</li>
+        {% endif %}
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const newQuoteBtn = document.getElementById("new-quote-btn");
+    const statusBanner = document.getElementById("status-banner");
+    const currentQuoteBox = document.getElementById("current-quote-box");
+    const historyList = document.getElementById("history-list");
+    const historyCount = document.getElementById("history-count");
+
+    function showBanner(message, type = "info") {
+      statusBanner.textContent = message;
+      statusBanner.className = `status-banner ${type}`;
+      statusBanner.hidden = false;
+    }
+
+    function renderCurrentQuote(quote) {
+      currentQuoteBox.innerHTML = "";
+
+      const blockquote = document.createElement("blockquote");
+      blockquote.className = "quote-text";
+      blockquote.textContent = `“${quote.text}”`;
+
+      const meta = document.createElement("p");
+      meta.className = "quote-meta";
+      meta.textContent = `— ${quote.author} · Fetched ${quote.fetched_at}`;
+
+      currentQuoteBox.appendChild(blockquote);
+      currentQuoteBox.appendChild(meta);
+    }
+
+    function renderHistory(items) {
+      historyList.innerHTML = "";
+      historyCount.textContent = `${items.length} / 10`;
+
+      if (!items.length) {
+        const emptyLi = document.createElement("li");
+        emptyLi.className = "empty-msg";
+        emptyLi.textContent = "Your quote history will appear here after fetching quotes.";
+        historyList.appendChild(emptyLi);
+        return;
+      }
+
+      items.forEach((item) => {
+        const li = document.createElement("li");
+        li.className = "history-item";
+
+        const quoteP = document.createElement("p");
+        quoteP.className = "history-quote";
+        quoteP.textContent = `“${item.text}”`;
+
+        const footer = document.createElement("div");
+        footer.className = "history-footer";
+
+        const authorSpan = document.createElement("span");
+        authorSpan.className = "history-author";
+        authorSpan.textContent = `— ${item.author}`;
+
+        const timeSpan = document.createElement("span");
+        timeSpan.className = "history-time";
+        timeSpan.textContent = item.fetched_at;
+
+        footer.appendChild(authorSpan);
+        footer.appendChild(timeSpan);
+
+        li.appendChild(quoteP);
+        li.appendChild(footer);
+        historyList.appendChild(li);
+      });
+    }
+
+    newQuoteBtn.addEventListener("click", async () => {
+      newQuoteBtn.disabled = true;
+      newQuoteBtn.textContent = "Fetching...";
+
+      try {
+        const response = await fetch("/api/quote/new", { method: "POST" });
+        const data = await response.json();
+
+        if (Array.isArray(data.history)) {
+          renderHistory(data.history);
+        }
+
+        if (!response.ok) {
+          showBanner(
+            data.error || "Unable to fetch a new quote from the external API.",
+            "error"
+          );
+          return;
+        }
+
+        if (data.quote) {
+          renderCurrentQuote(data.quote);
+        }
+
+        showBanner(
+          data.message || "Quote loaded.",
+          data.duplicate ? "warning" : "info"
+        );
+      } catch (err) {
+        showBanner(
+          "Could not reach the Flask server. Please make sure the app is running.",
+          "error"
+        );
+      } finally {
+        newQuoteBtn.disabled = false;
+        newQuoteBtn.textContent = "Get Random Quote";
+      }
+    });
+  </script>
+</body>
+</html>
